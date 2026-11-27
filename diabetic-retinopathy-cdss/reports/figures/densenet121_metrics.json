@@ -1,0 +1,107 @@
+{
+  "accuracy": 0.791,
+  "quadratic_weighted_kappa": 0.7407,
+  "f1_macro": 0.5141,
+  "f1_weighted": 0.7523,
+  "precision_macro": 0.6328,
+  "recall_sensitivity_macro": 0.5197,
+  "specificity_macro": 0.9337,
+  "roc_auc_ovr": 0.8695,
+  "mean_uncertainty_entropy": 0.9728,
+  "confusion_matrix": [
+    [
+      33,
+      0,
+      2,
+      0,
+      0
+    ],
+    [
+      3,
+      1,
+      2,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      16,
+      0,
+      2
+    ],
+    [
+      0,
+      0,
+      3,
+      0,
+      0
+    ],
+    [
+      2,
+      0,
+      0,
+      0,
+      3
+    ]
+  ],
+  "per_class_metrics": {
+    "No DR": {
+      "class_id": 0,
+      "sensitivity_recall": 0.9429,
+      "specificity": 0.8438,
+      "precision": 0.8684,
+      "f1_score": 0.9041,
+      "support": 35
+    },
+    "Mild NPDR": {
+      "class_id": 1,
+      "sensitivity_recall": 0.1667,
+      "specificity": 1.0,
+      "precision": 1.0,
+      "f1_score": 0.2857,
+      "support": 6
+    },
+    "Moderate NPDR": {
+      "class_id": 2,
+      "sensitivity_recall": 0.8889,
+      "specificity": 0.8571,
+      "precision": 0.6957,
+      "f1_score": 0.7805,
+      "support": 18
+    },
+    "Severe NPDR": {
+      "class_id": 3,
+      "sensitivity_recall": 0.0,
+      "specificity": 1.0,
+      "precision": 0.0,
+      "f1_score": 0.0,
+      "support": 3
+    },
+    "Proliferative DR": {
+      "class_id": 4,
+      "sensitivity_recall": 0.6,
+      "specificity": 0.9677,
+      "precision": 0.6,
+      "f1_score": 0.6,
+      "support": 5
+    }
+  },
+  "referable_dr_screening": {
+    "referable_definition": "Grades 2, 3, 4 (Moderate, Severe, PDR)",
+    "sensitivity": 0.8846,
+    "specificity": 0.9024,
+    "accuracy": 0.8955,
+    "roc_auc": 0.9597,
+    "confusion_matrix": [
+      [
+        37,
+        4
+      ],
+      [
+        3,
+        23
+      ]
+    ]
+  }
+}

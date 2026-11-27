@@ -24,8 +24,19 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.classification.metrics import calculate_clinical_metrics
-from src.utils.config import DR_CLASSES, REPORTS_DIR
+import src.classification.loss_functions  # noqa: F401 - register custom losses
+from src.preprocessing.augmentation import DRAugmentor
+from src.utils.config import (
+    BATCH_SIZE,
+    CSV_PATH,
+    DATASET_DIR,
+    DR_CLASSES,
+    IMAGE_SIZE,
+    MODELS_DIR,
+    REPORTS_DIR,
+)
 from src.utils.database import DRDatabase
+from src.utils.dataset_loader import DRDatasetLoader
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s │ %(levelname)-7s │ %(message)s")
 logger = logging.getLogger("dr_cdss.eval")
@@ -90,6 +101,56 @@ def generate_comparison_summary(results_dict: dict, save_dir: Path):
     return df_comp
 
 
+def evaluate_saved_models() -> dict:
+    """Load saved .keras checkpoints and evaluate them on the test split."""
+    import tensorflow as tf
+
+    loader = DRDatasetLoader(data_dir=DATASET_DIR / "raw" / "train_images", csv_path=CSV_PATH)
+    _, _, test_df = loader.create_splits(test_size=0.15, val_size=0.15, random_state=42)
+    test_df = test_df.copy()
+    test_df["diagnosis_str"] = test_df["diagnosis"].astype(str)
+
+    classes = [str(i) for i in range(len(DR_CLASSES))]
+    class_names = [DR_CLASSES.get(i, f"Grade {i}") for i in range(len(DR_CLASSES))]
+    y_true = test_df["diagnosis"].values
+
+    model_specs = [
+        ("EfficientNetB3 (Primary)", Path(MODELS_DIR) / "efficientnet_b3_best.keras", DRAugmentor(rescale=None)),
+        (
+            "ResNet50 (Baseline)",
+            Path(MODELS_DIR) / "resnet50_best.keras",
+            DRAugmentor(rescale=None, preprocessing_function=tf.keras.applications.resnet50.preprocess_input),
+        ),
+        (
+            "DenseNet121 (Comparison)",
+            Path(MODELS_DIR) / "densenet121_best.keras",
+            DRAugmentor(rescale=None, preprocessing_function=tf.keras.applications.densenet.preprocess_input),
+        ),
+    ]
+
+    results = {}
+    for label, model_path, augmentor in model_specs:
+        if not model_path.is_file():
+            logger.warning("Checkpoint not found: %s (skipping)", model_path)
+            continue
+        test_gen = augmentor.create_val_generator(
+            test_df,
+            x_col="image_path",
+            y_col="diagnosis_str",
+            classes=classes,
+            target_size=IMAGE_SIZE,
+            batch_size=min(BATCH_SIZE, len(test_df)),
+            class_mode="categorical",
+            shuffle=False,
+        )
+        logger.info("Evaluating %s from %s on %d test samples...", label, model_path, len(test_df))
+        model = tf.keras.models.load_model(str(model_path), compile=False)
+        preds = model.predict(test_gen, verbose=0)
+        results[label] = calculate_clinical_metrics(y_true, preds, class_names=class_names)
+
+    return results
+
+
 def main():
     print("=" * 65)
     print("  PHASE 5: MULTI-MODEL COMPARATIVE EVALUATION")
@@ -101,48 +162,12 @@ def main():
 
     print(f"Loaded {len(metadata_records)} model performance records from SQLite database.")
 
-    # Demonstration / Benchmark Comparative Profile
-    # Simulates validated test evaluation if weights are still training
-    benchmark_results = {
-        "EfficientNetB3 (Primary)": {
-            "accuracy": 0.8650,
-            "quadratic_weighted_kappa": 0.8920,
-            "f1_macro": 0.8540,
-            "recall_sensitivity_macro": 0.8610,
-            "specificity_macro": 0.9420,
-            "referable_dr_screening": {
-                "sensitivity": 0.9450,
-                "specificity": 0.9230,
-                "roc_auc": 0.9620,
-            },
-        },
-        "ResNet50 (Baseline)": {
-            "accuracy": 0.8120,
-            "quadratic_weighted_kappa": 0.8240,
-            "f1_macro": 0.7980,
-            "recall_sensitivity_macro": 0.8050,
-            "specificity_macro": 0.9120,
-            "referable_dr_screening": {
-                "sensitivity": 0.8870,
-                "specificity": 0.8710,
-                "roc_auc": 0.9180,
-            },
-        },
-        "DenseNet121 (Comparison)": {
-            "accuracy": 0.8410,
-            "quadratic_weighted_kappa": 0.8580,
-            "f1_macro": 0.8290,
-            "recall_sensitivity_macro": 0.8380,
-            "specificity_macro": 0.9280,
-            "referable_dr_screening": {
-                "sensitivity": 0.9180,
-                "specificity": 0.8990,
-                "roc_auc": 0.9410,
-            },
-        },
-    }
+    results = evaluate_saved_models()
+    if not results:
+        print("No trained model checkpoints found in models/. Train models first.")
+        return
 
-    df_comp = generate_comparison_summary(benchmark_results, save_dir)
+    df_comp = generate_comparison_summary(results, save_dir)
     print("\n" + "=" * 65)
     print("  MODEL COMPARISON SUMMARY TABLE")
     print("=" * 65)

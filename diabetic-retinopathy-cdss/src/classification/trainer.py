@@ -16,11 +16,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.classification.densenet_model import build_densenet121
+from src.classification.densenet_model import build_densenet121, unfreeze_densenet121
 from src.classification.efficientnet_model import build_efficientnet_b3, unfreeze_efficientnet_b3
 from src.classification.loss_functions import get_loss_function
 from src.classification.metrics import calculate_clinical_metrics
-from src.classification.resnet_model import build_resnet50
+from src.classification.resnet_model import build_resnet50, unfreeze_resnet50
 from src.preprocessing.augmentation import DRAugmentor
 from src.utils.config import (
     BATCH_SIZE,
@@ -117,7 +117,7 @@ class DRModelTrainer:
         val_df["diagnosis_str"] = val_df["diagnosis"].astype(str)
         classes = [str(i) for i in range(self.num_classes)]
 
-        augmentor = DRAugmentor()
+        augmentor = self._create_augmentor()
         train_gen = augmentor.create_train_generator(
             train_df,
             x_col="image_path",
@@ -163,9 +163,14 @@ class DRModelTrainer:
         )
 
         # Phase 2: Unfreeze and Fine-tune (if applicable)
-        if epochs_phase2 > 0 and "efficientnet" in self.model_name:
-            logger.info("=== Starting Phase 2: Fine-Tuning Backbone ===")
-            self.model = unfreeze_efficientnet_b3(self.model, fine_tune_layers=50)
+        if epochs_phase2 > 0:
+            logger.info("=== Starting Phase 2: Fine-Tuning Backbone (%s) ===", self.model_name)
+            if "efficientnet" in self.model_name:
+                self.model = unfreeze_efficientnet_b3(self.model, fine_tune_layers=50)
+            elif "resnet" in self.model_name:
+                self.model = unfreeze_resnet50(self.model, fine_tune_layers=50)
+            elif "densenet" in self.model_name:
+                self.model = unfreeze_densenet121(self.model, fine_tune_layers=50)
 
             self.model.compile(
                 optimizer=tf.keras.optimizers.Adam(learning_rate=lr_phase2),
@@ -208,6 +213,25 @@ class DRModelTrainer:
         self.plot_training_curves()
         return self.history
 
+    def _create_augmentor(self) -> DRAugmentor:
+        """Return a DRAugmentor configured with the backbone's expected input range."""
+        import tensorflow as tf
+
+        if "efficientnet" in self.model_name:
+            # EfficientNetB3 includes a built-in Rescaling(1./255) layer
+            return DRAugmentor(rescale=None)
+        if "resnet" in self.model_name:
+            return DRAugmentor(
+                rescale=None,
+                preprocessing_function=tf.keras.applications.resnet50.preprocess_input,
+            )
+        if "densenet" in self.model_name:
+            return DRAugmentor(
+                rescale=None,
+                preprocessing_function=tf.keras.applications.densenet.preprocess_input,
+            )
+        return DRAugmentor()
+
     def evaluate(
         self,
         test_df: pd.DataFrame,
@@ -216,7 +240,7 @@ class DRModelTrainer:
         test_df = test_df.copy()
         test_df["diagnosis_str"] = test_df["diagnosis"].astype(str)
         classes = [str(i) for i in range(self.num_classes)]
-        augmentor = DRAugmentor()
+        augmentor = self._create_augmentor()
         test_gen = augmentor.create_val_generator(
             test_df,
             x_col="image_path",

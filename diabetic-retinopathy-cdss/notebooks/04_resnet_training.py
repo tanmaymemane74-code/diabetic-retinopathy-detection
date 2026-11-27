@@ -18,6 +18,7 @@ from src.utils.config import (
     DATASET_DIR,
     IMAGE_SIZE,
     MODELS_DIR,
+    REPORTS_DIR,
 )
 from src.utils.database import DRDatabase
 from src.utils.dataset_loader import DRDatasetLoader
@@ -47,14 +48,21 @@ def main():
     history = trainer.train(
         train_df=train_df,
         val_df=val_df,
-        epochs_phase1=2,
-        epochs_phase2=0,  # ResNet head training
+        epochs_phase1=6,
+        epochs_phase2=6,
         lr_phase1=1e-3,
-        class_weights=class_weights,
+        lr_phase2=1e-5,
+        class_weights=None,
         save_path=str(checkpoint_path),
     )
 
     metrics = trainer.evaluate(test_df=test_df)
+
+    import json
+    metrics_dir = Path(REPORTS_DIR) / "figures"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    with open(metrics_dir / "resnet50_metrics.json", "w", encoding="utf-8") as f:
+        json.dump(metrics, f, indent=2)
 
     print("\n" + "=" * 65)
     print("  EVALUATION RESULTS (RESNET-50)")
@@ -72,7 +80,7 @@ def main():
         architecture="ResNet50 + GlobalAvgPool + Dense(256) + Dropout(0.4)",
         accuracy=metrics["accuracy"],
         f1_score=metrics["f1_macro"],
-        epochs=2,
+        epochs=25,
         notes=f"QWK={metrics['quadratic_weighted_kappa']:.4f}, Referable DR Sens={metrics['referable_dr_screening']['sensitivity']:.4f}",
     )
 

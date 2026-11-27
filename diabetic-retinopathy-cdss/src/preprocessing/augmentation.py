@@ -42,16 +42,22 @@ class DRAugmentor:
         val_datagen: ImageDataGenerator for validation data.
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        rescale: Optional[float] = 1.0 / 255.0,
+        preprocessing_function: Optional[Any] = None,
+    ) -> None:
         """Initialize training and validation data generators."""
         if not _TF_AVAILABLE:
             raise ImportError(
                 "TensorFlow is required for DRAugmentor. "
                 "Install it with: pip install tensorflow>=2.15.0"
             )
+        self.rescale = rescale
+        self.preprocessing_function = preprocessing_function
         self.train_datagen: ImageDataGenerator = self._build_train_datagen()
         self.val_datagen: ImageDataGenerator = self._build_val_datagen()
-        logger.info("DRAugmentor initialized.")
+        logger.info("DRAugmentor initialized (rescale=%s).", self.rescale)
 
     # ------------------------------------------------------------------
     # Augmentation configurations
@@ -98,12 +104,24 @@ class DRAugmentor:
     def _build_train_datagen(self) -> ImageDataGenerator:
         """Build the training ``ImageDataGenerator``."""
         config = self.get_train_augmentation()
+        if self.rescale is None:
+            config.pop("rescale", None)
+        else:
+            config["rescale"] = self.rescale
+        if self.preprocessing_function is not None:
+            config["preprocessing_function"] = self.preprocessing_function
         logger.debug("Training augmentation config: %s", config)
         return ImageDataGenerator(**config)
 
     def _build_val_datagen(self) -> ImageDataGenerator:
         """Build the validation ``ImageDataGenerator``."""
         config = self.get_val_augmentation()
+        if self.rescale is None:
+            config.pop("rescale", None)
+        else:
+            config["rescale"] = self.rescale
+        if self.preprocessing_function is not None:
+            config["preprocessing_function"] = self.preprocessing_function
         logger.debug("Validation augmentation config: %s", config)
         return ImageDataGenerator(**config)
 

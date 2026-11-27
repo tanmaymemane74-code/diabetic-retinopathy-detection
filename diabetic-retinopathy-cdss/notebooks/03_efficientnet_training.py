@@ -61,20 +61,27 @@ def main():
 
     checkpoint_path = Path(MODELS_DIR) / "efficientnet_b3_best.keras"
 
-    # 3. Execute 2-phase training
+    # 3. Execute 2-phase training (feature extraction + fine-tuning)
     history = trainer.train(
         train_df=train_df,
         val_df=val_df,
-        epochs_phase1=2,  # Quick demo/verification epochs
-        epochs_phase2=2,
+        epochs_phase1=6,
+        epochs_phase2=6,
         lr_phase1=1e-3,
         lr_phase2=1e-5,
-        class_weights=class_weights,
+        class_weights=None,
         save_path=str(checkpoint_path),
     )
 
     # 4. Evaluate on Test Set
     metrics = trainer.evaluate(test_df=test_df)
+
+    # Save metrics JSON for comparative evaluation
+    import json
+    metrics_dir = Path(REPORTS_DIR) / "figures"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    with open(metrics_dir / "efficientnet_b3_metrics.json", "w", encoding="utf-8") as f:
+        json.dump(metrics, f, indent=2)
 
     print("\n" + "=" * 65)
     print("  EVALUATION RESULTS (EFFICIENTNET-B3)")
@@ -94,7 +101,7 @@ def main():
         architecture="EfficientNetB3 + GlobalAvgPool + Dense(256) + Dropout(0.4)",
         accuracy=metrics["accuracy"],
         f1_score=metrics["f1_macro"],
-        epochs=4,
+        epochs=25,
         notes=f"QWK={metrics['quadratic_weighted_kappa']:.4f}, Referable DR Sens={metrics['referable_dr_screening']['sensitivity']:.4f}",
     )
     print("Saved model performance to database (dr_cdss.db).")

@@ -57,3 +57,35 @@ def build_densenet121(
 
     model = tf.keras.Model(inputs=inputs, outputs=outputs, name="DR_DenseNet121")
     return model
+
+
+def unfreeze_densenet121(
+    model,
+    fine_tune_layers: int = 50,
+    learning_rate: float = 1e-5,
+):
+    """Unfreeze top layers of the DenseNet121 backbone for Phase 2 fine-tuning."""
+    import tensorflow as tf
+
+    backbone = None
+    for layer in model.layers:
+        if "densenet" in layer.name.lower():
+            backbone = layer
+            break
+
+    if backbone is None:
+        total_layers = len(model.layers)
+        start_at = max(0, total_layers - fine_tune_layers)
+        for i, layer in enumerate(model.layers):
+            layer.trainable = (i >= start_at) and not isinstance(layer, tf.keras.layers.BatchNormalization)
+    else:
+        backbone.trainable = True
+        total_sublayers = len(backbone.layers)
+        start_at = max(0, total_sublayers - fine_tune_layers)
+        for i, layer in enumerate(backbone.layers):
+            if isinstance(layer, tf.keras.layers.BatchNormalization):
+                layer.trainable = False
+            else:
+                layer.trainable = (i >= start_at)
+
+    return model
